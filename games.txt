@@ -1,0 +1,8 @@
+# Put one Roblox game link per line. Copy it from your browser's address bar
+# on the game's page, for example:
+#   https://www.roblox.com/games/126884695634066/Grow-a-Garden
+# Anything after a # is ignored, so you can leave notes.
+# The two below are examples; swap in the games you play.
+
+https://www.roblox.com/games/126884695634066/Grow-a-Garden
+https://www.roblox.com/games/109983668079237/Steal-a-Brainrot
