@@ -42,6 +42,8 @@ MIN_PLAYERS = 100
 USE_CHARTS = True       # Roblox's own charts (Top Playing, Trending, ...)
 USE_ROLIMONS = True     # Rolimons' big public list of several thousand games
 MAX_GAMES = 3000        # safety cap so a run finishes in time
+TIME_BUDGET_MIN = 12    # stop checking after this many minutes and publish
+                        # what was found (busiest games are checked first)
 CHART_SORTS = ["top-playing-now", "top-trending", "up-and-coming", "most-popular",
                "top-rated", "top-earning", "top-paid-access", "fun-with-friends"]
 GENRES = ["adventure", "action", "simulation", "obby", "roleplay", "rpg", "shooter",
@@ -153,6 +155,13 @@ def rolimons_places():
     except Exception as e:
         print(f"  Couldn't read the Rolimons list ({e}).")
     return out
+
+
+START = time.time()
+
+
+def out_of_time():
+    return time.time() - START > TIME_BUDGET_MIN * 60
 
 
 def run_parallel(fn, items):
@@ -351,12 +360,16 @@ def main():
             places.setdefault(p, n)
     known_places = {str(v) for v in universes.values()}
     todo = [p for p in places if p not in known_places]
-    todo = my_places + [p for p in todo if p not in my_places]
+    todo = sorted((p for p in todo if p not in my_places),
+                  key=lambda p: -(places.get(p) or 0))
+    todo = my_places + todo
     todo = todo[:MAX_GAMES]
     if todo:
         print(f"Looking up {len(todo)} games...")
 
         def lookup(pid):
+            if time.time() - START > TIME_BUDGET_MIN * 60 * 0.4 and pid not in my_places:
+                return pid, None, "skipped"
             try:
                 return pid, place_to_universe(pid), None
             except Exception as e:
@@ -385,13 +398,19 @@ def main():
 
     check = [u for u in universes
              if u in must_check or players(u) is None or players(u) >= MIN_PLAYERS]
+    check.sort(key=lambda u: (u not in must_check, -(players(u) or 0)))
     check = check[:MAX_GAMES]
     print(f"Checking {len(check)} games with {MIN_PLAYERS}+ players for events "
           f"(a few minutes)...")
 
     done = [0]
 
+    skipped = [0]
+
     def check_one(u):
+        if out_of_time() and u not in must_check:
+            skipped[0] += 1
+            return (u, [], None)
         r = (u, *fetch_events(u))
         done[0] += 1
         if done[0] % 100 == 0:
@@ -425,7 +444,10 @@ def main():
                 rows.append(ev)
     if failed > 10:
         problems.append(f"...and {failed - 10} more games couldn't be read.")
-    universes = check
+    if skipped[0]:
+        problems.append(f"Ran out of time before checking {skipped[0]} of the quieter games.")
+        print(f"  Ran out of time; skipped {skipped[0]} quieter games.")
+    universes = [u for u in check][:len(check) - skipped[0]]
 
     page = build_page(rows, problems, datetime.now(timezone.utc), len(universes))
     out = os.environ.get("TRACKER_OUTPUT", OUTPUT_FILE)
