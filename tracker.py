@@ -70,11 +70,11 @@ def get_json(url, tries=3):
     for attempt in range(tries):
         req = urllib.request.Request(url, headers=HEADERS)
         try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code == 429 and attempt < tries - 1:  # too many requests: wait, retry
-                time.sleep(15 * (attempt + 1))
+                time.sleep(5 * (attempt + 1))
                 continue
             raise
 
@@ -389,7 +389,26 @@ def main():
     print(f"Checking {len(check)} games with {MIN_PLAYERS}+ players for events "
           f"(a few minutes)...")
 
-    results = run_parallel(lambda u: (u, *fetch_events(u)), check)
+    done = [0]
+
+    def check_one(u):
+        r = (u, *fetch_events(u))
+        done[0] += 1
+        if done[0] % 100 == 0:
+            print(f"  {done[0]} of {len(check)} checked...")
+        return r
+
+    # Quick test first: if Roblox refuses the first games, stop early instead
+    # of spending the whole run on refusals.
+    probe = run_parallel(check_one, check[:12])
+    if probe and all(err for _, _, err in probe):
+        print(f"Roblox refused event checks for the first {len(probe)} games: "
+              f"{probe[0][2]}. Stopping early.")
+        problems.append(f"Roblox refused to share events ({probe[0][2]}), so no games "
+                        f"could be checked this time.")
+        results = probe
+    else:
+        results = probe + run_parallel(check_one, check[12:])
     rows = []
     failed = 0
     for uid, events, err in results:

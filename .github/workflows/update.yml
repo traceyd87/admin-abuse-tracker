@@ -29,6 +29,7 @@ jobs:
       - name: Check Roblox games for events
         env:
           TRACKER_OUTPUT: site/index.html
+          PYTHONUNBUFFERED: "1"
         run: python tracker.py
       - uses: actions/upload-pages-artifact@v3
         with:
